@@ -225,6 +225,11 @@ device_flaky "simulator boot failure: re-run" 4 "Unable to boot device in curren
 device_flaky "Maestro driver: re-run" 4 "Failed to connect to the XCTest server"
 device_flaky "CocoaPods CDN: re-run" 4 "CDN: trunk URL couldn't be downloaded: https://cdn.cocoapods.org/"
 device_flaky "npm network: re-run" 1 "npm error code ETIMEDOUT"
+base; set_fx jobs.json '.jobs[4].conclusion = "cancelled"'
+      expect "ios cancelled (no runner) on attempt 1: re-run" merge 'decision: re-running flaky CI$'
+base; set_fx jobs.json '.jobs[4].conclusion = "cancelled"'
+      set_fx runs.json '.workflow_runs[0].run_attempt = 2'
+      expect "ios cancelled on attempt 2: fix round" merge 'decision: fix round started$'
 base; set_fx jobs.json '.jobs[2].conclusion = "failure"'
       set_fx runs.json '.workflow_runs[0].run_attempt = 2'
       echo "Timeout waiting for emulator to boot." > "$F/failed.log"

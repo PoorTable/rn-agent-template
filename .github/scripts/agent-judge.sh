@@ -322,7 +322,13 @@ fi
 # 2. Flaky CI: one free re-run of the failed jobs before a fix round is spent.
 if [ "$ci_ok" != true ] && [ "$run_attempt" = 1 ]; then
   failed_log=$(gh run view "$run_id" -R "$REPO" --log-failed 2>/dev/null | tail -c 300000 || true)
-  if looks_flaky <<<"$failed_log"; then
+  # A required job cancelled without running (no runner picked it up, e.g. macOS capacity) has no log
+  # at all: also infrastructure. The run isn't cancelled as a whole (that's a superseded run).
+  no_runner=false
+  for j in $CI_REQUIRED_JOBS; do
+    [ "$(job_conclusion "$j")" = cancelled ] && no_runner=true
+  done
+  if [ "$no_runner" = true ] || looks_flaky <<<"$failed_log"; then
     if [ "$MODE" = comment ]; then
       write_state "would re-run flaky CI" "$facts"
       exit 0
