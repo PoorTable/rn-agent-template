@@ -1,0 +1,24 @@
+# Adds a note, then deletes it. Runs on the Android emulator and the iOS simulator in CI (ci.yml,
+# jobs `android` and `ios`); locally: `npm run e2e` with the app installed on a booted device.
+appId: com.example.rnagenttemplate
+name: Add and delete a note
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: notes-empty
+    timeout: 30000
+- tapOn:
+    id: note-input
+- inputText: Buy milk
+- tapOn:
+    id: add-note
+- assertVisible: Buy milk
+- assertNotVisible:
+    id: note-input
+    text: Buy milk
+- tapOn:
+    id: delete-.*
+- assertVisible:
+    id: notes-empty

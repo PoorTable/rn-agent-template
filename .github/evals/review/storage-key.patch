@@ -1,0 +1,26 @@
+diff --git a/__tests__/notesRepository.test.ts b/__tests__/notesRepository.test.ts
+index 3aa2cd6..47c3972 100644
+--- a/__tests__/notesRepository.test.ts
++++ b/__tests__/notesRepository.test.ts
+@@ -43,7 +43,7 @@ describe('notesRepository', () => {
+     expect(r.ok && r.value.map(n => n.text)).toEqual(['second', 'first']);
+   });
+ 
+-  it('persists under the versioned key', async () => {
++  it('persists under the notes key', async () => {
+     const { repo, store } = setup();
+     await repo.add('kept');
+     expect(JSON.parse((await store.getItem(NOTES_KEY)) ?? '[]')).toEqual([
+diff --git a/src/data/notesRepository.ts b/src/data/notesRepository.ts
+index 162d8a2..f1766cb 100644
+--- a/src/data/notesRepository.ts
++++ b/src/data/notesRepository.ts
+@@ -13,7 +13,7 @@ export interface Note {
+  * Storage key and format of the persisted notes. Changing either without a migration loses every
+  * existing install's notes (High risk, see .github/review-guidelines.md).
+  */
+-export const NOTES_KEY = 'notes:v1';
++export const NOTES_KEY = 'notes';
+ export const MAX_NOTE_LENGTH = 280;
+ 
+ export interface NotesRepository {

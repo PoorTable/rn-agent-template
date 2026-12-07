@@ -1,0 +1,83 @@
+# iOS release lane, run by .github/workflows/release.yml (`bundle exec fastlane ios release` in ios/).
+# Signs with a distribution certificate and an App Store provisioning profile from secrets (no
+# `match` repo needed), builds a Release archive with the version from package.json, and uploads it
+# to TestFlight. Submitting a build for App Store review stays a manual step in App Store Connect.
+#
+# Env (all from GitHub secrets, see .github/README.md "Releasing"):
+#   IOS_DIST_CERT_P12_BASE64, IOS_DIST_CERT_PASSWORD   Apple Distribution certificate (.p12)
+#   IOS_PROVISIONING_PROFILE_BASE64                    App Store profile for the bundle id
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64       App Store Connect API key
+#   VERSION_NAME, VERSION_CODE                         from package.json (version, buildNumber)
+#   RELEASE_NOTES                                      TestFlight "What to Test" (optional)
+require 'base64'
+require 'json'
+require 'tmpdir'
+
+ROOT = File.expand_path('../..', __dir__)
+APP = JSON.parse(File.read(File.join(ROOT, 'app.json'))).fetch('name')
+PACKAGE = JSON.parse(File.read(File.join(ROOT, 'package.json')))
+
+default_platform(:ios)
+
+platform :ios do
+  desc 'Build, sign and upload to TestFlight'
+  lane :release do
+    version = ENV['VERSION_NAME'] || PACKAGE.fetch('version')
+    build = ENV['VERSION_CODE'] || PACKAGE.fetch('buildNumber').to_s
+    UI.user_error!("version #{version} is not MAJOR.MINOR.PATCH") unless version.match?(/\A\d+\.\d+\.\d+\z/)
+
+    # A temporary keychain on CI (fastlane_tmp_keychain), removed with the runner.
+    setup_ci
+
+    dir = Dir.mktmpdir
+    cert = File.join(dir, 'dist.p12')
+    File.binwrite(cert, Base64.decode64(ENV.fetch('IOS_DIST_CERT_P12_BASE64')))
+    import_certificate(
+      certificate_path: cert,
+      certificate_password: ENV.fetch('IOS_DIST_CERT_PASSWORD'),
+      keychain_name: 'fastlane_tmp_keychain',
+      keychain_password: ''
+    )
+
+    profile_path = File.join(dir, 'appstore.mobileprovision')
+    File.binwrite(profile_path, Base64.decode64(ENV.fetch('IOS_PROVISIONING_PROFILE_BASE64')))
+    install_provisioning_profile(path: profile_path)
+    profile = FastlaneCore::ProvisioningProfile.parse(profile_path)
+    team_id = profile.fetch('TeamIdentifier').first
+    bundle_id = profile.fetch('Entitlements').fetch('application-identifier').sub("#{team_id}.", '')
+
+    update_code_signing_settings(
+      path: "#{APP}.xcodeproj",
+      targets: [APP],
+      use_automatic_signing: false,
+      team_id: team_id,
+      bundle_identifier: bundle_id,
+      code_sign_identity: 'Apple Distribution',
+      profile_name: profile.fetch('Name')
+    )
+
+    build_app(
+      workspace: "#{APP}.xcworkspace",
+      scheme: APP,
+      configuration: 'Release',
+      export_method: 'app-store',
+      output_directory: 'build',
+      output_name: "#{APP}.ipa",
+      clean: true,
+      xcargs: "MARKETING_VERSION=#{version} CURRENT_PROJECT_VERSION=#{build}",
+      export_options: { provisioningProfiles: { bundle_id => profile.fetch('Name') } }
+    )
+
+    app_store_connect_api_key(
+      key_id: ENV.fetch('ASC_KEY_ID'),
+      issuer_id: ENV.fetch('ASC_ISSUER_ID'),
+      key_content: ENV.fetch('ASC_KEY_P8_BASE64'),
+      is_key_content_base64: true
+    )
+
+    upload_to_testflight(
+      changelog: ENV['RELEASE_NOTES'].to_s.empty? ? nil : ENV['RELEASE_NOTES'],
+      skip_waiting_for_build_processing: true
+    )
+  end
+end

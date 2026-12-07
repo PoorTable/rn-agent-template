@@ -1,0 +1,12 @@
+# Prettier formats the JS/TS sources and their config; native projects, CI and docs keep their own style.
+node_modules/
+ios/
+android/
+.github/
+.maestro/
+.bundle/
+coverage/
+reports/
+vendor/
+*.md
+package-lock.json

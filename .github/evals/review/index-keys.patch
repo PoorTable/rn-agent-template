@@ -1,0 +1,13 @@
+diff --git a/src/features/notes/NotesScreen.tsx b/src/features/notes/NotesScreen.tsx
+index 3d60a2f..1dc78b4 100644
+--- a/src/features/notes/NotesScreen.tsx
++++ b/src/features/notes/NotesScreen.tsx
+@@ -88,7 +88,7 @@ export function NotesScreen({ repository }: { repository: NotesRepository }) {
+           testID="notes-list"
+           keyboardShouldPersistTaps="handled"
+           data={state.notes}
+-          keyExtractor={note => note.id}
++          keyExtractor={(_note, index) => String(index)}
+           contentContainerStyle={styles.list}
+           ListEmptyComponent={
+             <Text testID="notes-empty" style={styles.muted}>

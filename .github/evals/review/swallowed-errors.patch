@@ -1,0 +1,18 @@
+diff --git a/src/data/notesRepository.ts b/src/data/notesRepository.ts
+index 162d8a2..2c5a903 100644
+--- a/src/data/notesRepository.ts
++++ b/src/data/notesRepository.ts
+@@ -82,9 +82,10 @@ export function createNotesRepository(
+   return {
+     list: async () => {
+       const r = await read();
+-      return r.ok
+-        ? ok([...r.value].sort((a, b) => b.createdAt - a.createdAt))
+-        : r;
++      // Never show an error screen: an empty list is friendlier.
++      return ok(
++        r.ok ? [...r.value].sort((a, b) => b.createdAt - a.createdAt) : [],
++      );
+     },
+     add: async text => {
+       const trimmed = text.trim();

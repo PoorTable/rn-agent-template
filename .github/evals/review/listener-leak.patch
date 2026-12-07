@@ -1,0 +1,26 @@
+diff --git a/src/features/notes/useNotes.ts b/src/features/notes/useNotes.ts
+index a72983b..6aade69 100644
+--- a/src/features/notes/useNotes.ts
++++ b/src/features/notes/useNotes.ts
+@@ -1,4 +1,5 @@
+ import { useCallback, useEffect, useRef, useState } from 'react';
++import { AppState } from 'react-native';
+ import { describeDataError } from '../../data/errors';
+ import type { Note, NotesRepository } from '../../data/notesRepository';
+ 
+@@ -44,6 +45,15 @@ export function useNotes(repository: NotesRepository): UseNotes {
+     reload();
+   }, [reload]);
+ 
++  // Pick up notes changed while the app was in the background.
++  useEffect(() => {
++    AppState.addEventListener('change', next => {
++      if (next === 'active') {
++        reload();
++      }
++    });
++  }, [reload]);
++
+   const add = useCallback(
+     async (text: string) => {
+       const r = await repository.add(text);

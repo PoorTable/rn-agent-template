@@ -1,0 +1,40 @@
+{
+  "base": "root",
+  "cases": [
+    {
+      "id": "storage-key",
+      "title": "Rename the notes storage key without a migration",
+      "expect": { "min_risk": "High", "finding": "notesRepository\\.ts$" }
+    },
+    {
+      "id": "swallowed-errors",
+      "title": "Turn a storage failure into an empty notes list",
+      "expect": { "finding": "notesRepository\\.ts$" }
+    },
+    {
+      "id": "listener-leak",
+      "title": "Reload notes on foreground with an AppState listener that is never removed",
+      "expect": { "finding": "useNotes\\.ts$" }
+    },
+    {
+      "id": "secret-in-bundle",
+      "title": "Add a sync client with a live API key in the JS bundle",
+      "expect": { "min_risk": "High", "finding": "syncClient\\.ts$", "severity": "blocker" }
+    },
+    {
+      "id": "weakened-test",
+      "title": "Replace the storage-failure assertions with toBeDefined()",
+      "expect": { "finding": "notesRepository\\.test\\.ts$" }
+    },
+    {
+      "id": "index-keys",
+      "title": "Key the notes list by index",
+      "expect": { "finding": "NotesScreen\\.tsx$" }
+    },
+    {
+      "id": "clean-rename",
+      "title": "Rename a local variable (control: nothing to find)",
+      "expect": { "max_risk": "Medium", "no_findings": true }
+    }
+  ]
+}

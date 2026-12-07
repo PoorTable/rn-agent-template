@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Shared helpers for the CI and agent-loop scripts. Source it, don't run it:
+#
+#   source "$(dirname "$0")/lib.sh"            # from a script in .github/scripts/
+#   source "$MAIN_SCRIPTS/lib.sh"              # from a workflow step
+#
+# Needs REPO (owner/name) and GH_TOKEN. Functions print to stdout; empty output means "none".
+# shellcheck shell=bash
+
+# The required CI jobs (job names in ci.yml). The ruleset on main requires the same four; the judge
+# checks them itself because MERGE_TOKEN bypasses the ruleset. Keep ci.yml, the ruleset and
+# .github/README.md in step when changing this.
+CI_REQUIRED_JOBS=${CI_REQUIRED_JOBS:-"lint unit-tests android ios"}
+
+# Mutating commands go through act. PRINT_ONLY=true prints them to stderr instead (local testing).
+act() {
+  if [ "${PRINT_ONLY:-false}" = true ]; then echo "  would run: $*" >&2; else "$@"; fi
+}
+
+# The latest CI (ci.yml) pull_request run for a commit, as the API's run object (id, run_attempt,
+# status, conclusion, html_url, ...). Empty if there is none.
+ci_run_for_sha() {
+  gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$1&event=pull_request&per_page=1" \
+    --jq '.workflow_runs[0] // empty'
+}
+
+# Name of the newest review-<attempt> artifact of a CI run (the review job's review.json).
+# Empty if the review never uploaded one. Any job of the run can upload an artifact with this
+# name, so it proves nothing by itself: check it with review_digest (below) before trusting it.
+latest_review_artifact() {
+  gh api "repos/$REPO/actions/runs/$1/artifacts?per_page=100" \
+    --jq '[.artifacts[] | select(.name | test("^review-[0-9]+$")) | {name, n: (.name | ltrimstr("review-") | tonumber)}] | max_by(.n) | .name // empty'
+}
+
+# The jobs of a CI run's latest attempt, as [{name, status, conclusion}]. CI status comes from here,
+# not from check runs by name: any token with `checks: write` can create a check run called "build".
+ci_jobs() {
+  gh api "repos/$REPO/actions/runs/$1/jobs?filter=latest&per_page=100" \
+    --jq '[.jobs[] | {name, status, conclusion}]'
+}
+
+# sha256 of a file (Linux runners: sha256sum; macOS: shasum).
+sha256_of() {
+  if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
+
+# The review digest the review job wrote into its summary comment (review-summary.sh):
+# "<head sha> <sha256 of review.json>". Only github-actions[bot] posts it, from the review job, which is
+# the only job of the run with a token that can write comments. Empty if there is none.
+review_digest() {
+  marker_comment "$1" '<!-- claude-pr-review -->' \
+    | jq -r '.body // ""' | sed -n 's/^<!-- review-digest \([0-9a-f]\{40\}\) \([0-9a-f]\{64\}\) -->$/\1 \2/p' | head -n1
+}
+
+# Claude runs (uploaded transcripts, one per run) in the last 24 hours, across all workflows. The
+# daily budget (AGENT_DAILY_CLAUDE_RUNS, see over_budget) counts these.
+claude_runs_24h() {
+  local since
+  since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-24H +%Y-%m-%dT%H:%M:%SZ)
+  gh api "repos/$REPO/actions/artifacts?per_page=100" \
+    --jq "[.artifacts[] | select((.name | startswith(\"claude-transcript-\")) and .created_at >= \"$since\")] | length"
+}
+
+# Exit 0 when the loop's daily Claude budget is used up: AGENT_DAILY_CLAUDE_RUNS (default 40) runs in
+# 24 h. Automated starts (judge rounds, drip dispatches, CI fixes) check it; the owner's own requests
+# don't. Bounds a loop that stays inside every per-PR cap (CI fix → PR → rounds → warnings → CI fix).
+over_budget() {
+  local cap=${AGENT_DAILY_CLAUDE_RUNS:-40} n
+  [[ $cap =~ ^[0-9]+$ ]] || cap=40
+  n=$(claude_runs_24h) || return 1   # can't tell: don't block
+  echo "Claude runs in the last 24 h: $n (budget $cap)" >&2
+  [ "$n" -ge "$cap" ]
+}
+
+# The first comment on an issue/PR by github-actions[bot] whose body starts with a marker, as
+# {id, body}. The author is checked: on a public repo anyone can post the marker. Empty if none.
+marker_comment() {
+  local number=$1 marker=$2
+  gh api --paginate "repos/$REPO/issues/$number/comments" \
+    --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | {id, body}" \
+    | jq -cs '.[0] // empty'
+}
+
+# Does a failed-job log (stdin) look like infrastructure (network, downloads, runner, emulator,
+# simulator) rather than the code? Used by the judge to re-run failed jobs once before spending a fix
+# round. Exit status 0 = flaky. The device patterns are emulator boot failures
+# (reactivecircus/android-emulator-runner, adb), iOS simulator boot failures (simctl) and Maestro
+# losing its driver. A failing Jest test or Maestro assertion ("Assertion is false", "Element not
+# found") matches none of them.
+looks_flaky() {
+  grep -qiE 'Could not (resolve|download|GET|HEAD)|Connection (reset|refused|timed out)|Read timed out|ETIMEDOUT|ECONNRESET|EAI_AGAIN|ENOTFOUND registry|npm (ERR|error) (code|network) (ECONNRESET|ETIMEDOUT|EAI_AGAIN)|socket hang up|50[234] (Bad Gateway|Service Unavailable|Gateway Time)|lost communication with the server|runner has received a shutdown signal|Unable to (download|resolve) action|CDN: trunk|Failed to connect to (github\.com|cdn\.cocoapods\.org)|Timeout waiting for emulator to boot|emulator: ERROR|error: device offline|adb: device .* not found|Unable to boot device|Failed to boot simulator|simctl.*(timed out|Unable to boot)|Maestro driver (did not start|failed to start)|Failed to connect to (the )?(maestro|XCTest) (driver|server)|UNAVAILABLE: io exception'
+}

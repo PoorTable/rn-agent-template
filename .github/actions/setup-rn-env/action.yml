@@ -1,0 +1,76 @@
+name: Set up the React Native environment
+description: >
+  Node (version from .nvmrc) with the npm cache, `npm ci`, and optionally the native toolchains:
+  JDK 17 + Android SDK + Gradle cache (`android: "true"`), or Ruby/Bundler + CocoaPods with the Pods
+  cache (`ios: "true"`, macOS runners only). Check out the repo first. Every workflow that runs npm,
+  Gradle or Xcode uses this action, so CI, the agents and the release build the same way.
+
+  Jobs that check out PR code with a write token use it remotely, pinned to main
+  (PoorTable/rn-agent-template/.github/actions/setup-rn-env@main), so the PR or the agent can't
+  change what runs before Claude does. ci.yml's checks use the local copy on purpose (read-only
+  token), so a PR that changes this action is tested with its change.
+
+inputs:
+  android:
+    description: '"true": also set up JDK 17, the Android SDK and the Gradle cache'
+    required: false
+    default: "false"
+  ios:
+    description: '"true": also set up Ruby/Bundler and run `pod install` (macOS runners only)'
+    required: false
+    default: "false"
+  gradle-cache-read-only:
+    description: '"true" never saves the Gradle cache (release builds). Default: only main saves it'
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+
+    # --ignore-scripts: dependencies' install scripts don't run (a compromised package's postinstall
+    # would run next to whatever token the job holds). RN needs none of them to build or test.
+    - name: Install npm dependencies
+      shell: bash
+      run: npm ci --ignore-scripts --no-audit --no-fund
+
+    - uses: actions/setup-java@v5
+      if: inputs.android == 'true'
+      with:
+        distribution: temurin
+        java-version: "17"
+
+    # v4 or later: v3 tries to install the `tools` SDK package by default, which Google no longer serves.
+    - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      if: inputs.android == 'true'
+      with:
+        log-accepted-android-sdk-licenses: false
+
+    # Only main saves the Gradle cache; PR runs (forks included) restore it read-only.
+    - uses: gradle/actions/setup-gradle@v5
+      if: inputs.android == 'true'
+      with:
+        cache-read-only: ${{ inputs.gradle-cache-read-only == 'true' || github.ref != 'refs/heads/main' }}
+
+    - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
+      if: inputs.ios == 'true'
+      with:
+        bundler-cache: true
+
+    - name: Cache Pods
+      if: inputs.ios == 'true'
+      uses: actions/cache@v5
+      with:
+        path: ios/Pods
+        key: pods-${{ runner.os }}-${{ hashFiles('ios/Podfile.lock', 'package-lock.json') }}
+        restore-keys: pods-${{ runner.os }}-
+
+    - name: Install CocoaPods
+      if: inputs.ios == 'true'
+      shell: bash
+      working-directory: ios
+      run: bundle exec pod install

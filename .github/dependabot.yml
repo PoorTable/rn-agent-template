@@ -1,0 +1,53 @@
+# Weekly dependency update PRs. CI (lint, unit-tests, android, ios and the Claude review) runs on them,
+# and the agent judge handles them like other in-scope PRs (majors go to the owner).
+# cooldown: an update is proposed only once its release is 7 days old. The judge auto-merges green
+# minor/patch PRs, so a compromised release must have time to be caught and pulled first.
+# Third-party actions are pinned to a commit SHA with a "# vX.Y.Z" comment; Dependabot updates both.
+#
+# React Native and its tightly coupled packages (react, @react-native/*, the community CLI) are left
+# out: an RN upgrade touches native files under ios/ and android/ (see the React Native Upgrade
+# Helper) and is the owner's job, not a grouped bump. Packages that ship native code often need a
+# newer RN, so a red CI on an update PR usually means it waits for an RN upgrade.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "react-native"
+      - dependency-name: "react"
+      - dependency-name: "test-renderer"
+      - dependency-name: "@react-native/*"
+      - dependency-name: "@react-native-community/cli*"
+    groups:
+      # One PR for all minor/patch updates; each major update gets its own PR.
+      npm-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: bundler
+    directory: "/"
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      bundler:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]

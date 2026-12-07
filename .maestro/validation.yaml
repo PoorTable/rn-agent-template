@@ -1,0 +1,15 @@
+# An empty note is refused with a message, and nothing is added.
+appId: com.example.rnagenttemplate
+name: Empty note shows a validation error
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: notes-empty
+    timeout: 30000
+- tapOn:
+    id: add-note
+- assertVisible: A note needs some text.
+- assertVisible:
+    id: notes-empty
